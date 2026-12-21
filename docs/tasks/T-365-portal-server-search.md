@@ -86,8 +86,8 @@ parameter; existing behaviour of the other callers is unchanged. **Needs the mai
 
 ## Test results
 
-- `testDebugUnitTest`: 2864 tests, 0 failures, 2 skipped (2026-12-20). `PortalServerSearchTest` 15/15.
-- `.claude/scripts/behaviour-check.sh`: 1269 markers, 0 missing. `.claude/scripts/ui-check.sh`: 0 entries over baseline.
+- `testDebugUnitTest`: 2870 tests, 0 failures (2026-12-21). `PortalServerSearchTest` all green.
+- `.claude/scripts/behaviour-check.sh`: 1271 markers, 0 missing. `.claude/scripts/ui-check.sh`: 0 entries over baseline.
 - `assembleDebug`: built.
 - Emulator (Android TV, replica mock with `replica_search` and two titles planted in 26 of 124 categories, volume 0),
   2026-12-20, "harry":
@@ -109,7 +109,30 @@ parameter; existing behaviour of the other callers is unchanged. **Needs the mai
   from 4 threads in nested snapshots). All fixed; load tests 1, 3, 5, 6 and 8 run again after the fixes. While fixing, a
   bug of this change was found by load test 3: with its retry switched off, `call` returned "no connection" for a 429, so
   the search never slowed down (fixed, test 3 then settled at 4 requests per second).
-- Real device and real portal: **not tested** (the user asked not to use the Shield now).
+- Real device and real portal: first version tested on the Shield 2026-12-20 ("harry": 520 titles in 21 s; "michael" and "altruists" found after a 2-minute wait, which led to the speed-up below). The speed-up is **not device tested**.
+
+### Speed-up after the Shield test (2026-12-21)
+
+On the Shield with the real portal, "harry" read up to 3 pages in many categories and used up the 200-request budget,
+so the next two searches ("michael", "altruists") waited about 2 minutes each. Changes:
+
+- Page 1 of every category first; pages 2 and 3 only for categories with more matches and only with requests to spare
+  above a reserve of one page 1 everywhere (`StalkerFindLogic.extraPages`). Left-out pages keep the text from counting
+  as searched to the end.
+- 6 categories at a time (was 4); budget 300 requests per 2 minutes (was 200). Pacing unchanged (at most 10 per second).
+- Time left in the progress note ("Portal 40/120 · 0:08 left", from a tenth of the categories on) and a countdown with a
+  grey bar while an unfinished search waits for its budget ("Portal search continues in 1:40"). The line is its own
+  composable (`PortalLine`), so the one-second clock does not recompose the whole search screen.
+- Review (subagent, one round): no blocking findings; three fixed: a further-page job that is retried no longer adds the
+  rows it already read twice; no further pages when categories were left out; the clock moved into `PortalLine`.
+
+Emulator, replica mock, three searches in a row on one app start:
+
+| Search | Result |
+|---|---|
+| harry | 52 of 52 in 16 s, 121 requests |
+| sally (right after) | starts at once, done in 15 s |
+| altruists (third) | budget used up after 19 categories: "Portal search continues in 1:59" counts down, then all 26 found |
 
 ## Status
 
